@@ -1,0 +1,196 @@
+openapi: 3.0.3
+info:
+  title: Airflow-Lite Orchestrator API
+  description: |
+    Minimal HTTP API for triggering DAG runs and inspecting run/task state.
+    Authentication is not implemented in the MVP.
+  version: 0.1.0
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: Local development (uvicorn default)
+
+paths:
+  /health:
+    get:
+      summary: Health check
+      operationId: healthCheck
+      tags:
+        - System
+      responses:
+        "200":
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /runs:
+    get:
+      summary: List DAG runs
+      description: Returns all runs, newest first.
+      operationId: listRuns
+      tags:
+        - Runs
+      responses:
+        "200":
+          description: List of runs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunListResponse"
+    post:
+      summary: Trigger a DAG run
+      description: |
+        Creates a run for the given `dag_id`. DAGs are resolved from the `dags/` directory
+        (see scheduler service `trigger_run_by_dag_id`).
+      operationId: triggerRun
+      tags:
+        - Runs
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TriggerRunRequest"
+      responses:
+        "200":
+          description: Run created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriggerRunResponse"
+        "400":
+          description: Invalid request or DAG load/validation error
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+
+  /runs/{run_id}:
+    get:
+      summary: Get run details
+      description: Returns run metadata and per-task status strings.
+      operationId: getRun
+      tags:
+        - Runs
+      parameters:
+        - name: run_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Run and task statuses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RunDetailResponse"
+        "404":
+          description: Run not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorDetail"
+
+components:
+  schemas:
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          example: ok
+
+    TriggerRunRequest:
+      type: object
+      required:
+        - dag_id
+      properties:
+        dag_id:
+          type: string
+          description: Logical DAG identifier (must exist under configured DAG directory).
+          example: sample
+
+    TriggerRunResponse:
+      type: object
+      required:
+        - run_id
+      properties:
+        run_id:
+          type: string
+          format: uuid
+          description: Newly created run identifier.
+
+    DagRun:
+      type: object
+      required:
+        - run_id
+        - dag_id
+        - status
+        - created_at
+      properties:
+        run_id:
+          type: string
+        dag_id:
+          type: string
+        status:
+          type: string
+          description: Run-level status (e.g. running, succeeded, failed).
+        created_at:
+          type: integer
+          format: int64
+          description: Unix epoch seconds when the run row was created.
+
+    RunListResponse:
+      type: object
+      required:
+        - runs
+      properties:
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/DagRun"
+
+    RunDetailResponse:
+      type: object
+      required:
+        - run
+        - tasks
+      properties:
+        run:
+          type: object
+          required:
+            - run_id
+            - dag_id
+            - status
+          properties:
+            run_id:
+              type: string
+            dag_id:
+              type: string
+            status:
+              type: string
+        tasks:
+          type: object
+          additionalProperties:
+            type: string
+          description: Map of task_id to task status string.
+          example:
+            extract: succeeded
+            transform: running
+            load: pending
+
+    ErrorDetail:
+      type: object
+      description: FastAPI-style error responses often use a `detail` field.
+      properties:
+        detail:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: object

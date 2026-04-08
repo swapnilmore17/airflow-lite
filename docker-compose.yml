@@ -1,0 +1,23 @@
+services:
+  scheduler:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: bash -lc "pip install -e '.[dev]' && airflow-lite scheduler"
+
+  worker:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: bash -lc "pip install -e '.[dev]' && airflow-lite worker"
+
+  api:
+    image: python:3.11-slim
+    working_dir: /app
+    volumes:
+      - ./:/app
+    command: bash -lc "pip install -e '.[dev]' && uvicorn orchestrator.api.app:app --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
